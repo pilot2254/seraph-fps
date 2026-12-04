@@ -1,5 +1,9 @@
 #include "SeraphPlayerController.h"
 
+#include "SeraphHUD.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "Engine/LocalPlayer.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
@@ -21,11 +25,14 @@ void ASeraphPlayerController::EnsureInputCreated()
 		return;
 	}
 
-	MoveAction   = MakeAction(this, TEXT("IA_Move"),   EInputActionValueType::Axis2D);
-	LookAction   = MakeAction(this, TEXT("IA_Look"),   EInputActionValueType::Axis2D);
-	JumpAction   = MakeAction(this, TEXT("IA_Jump"),   EInputActionValueType::Boolean);
-	CrouchAction = MakeAction(this, TEXT("IA_Crouch"), EInputActionValueType::Boolean);
-	FireAction   = MakeAction(this, TEXT("IA_Fire"),   EInputActionValueType::Boolean);
+	MoveAction       = MakeAction(this, TEXT("IA_Move"),       EInputActionValueType::Axis2D);
+	LookAction       = MakeAction(this, TEXT("IA_Look"),       EInputActionValueType::Axis2D);
+	JumpAction       = MakeAction(this, TEXT("IA_Jump"),       EInputActionValueType::Boolean);
+	CrouchAction     = MakeAction(this, TEXT("IA_Crouch"),     EInputActionValueType::Boolean);
+	FireAction       = MakeAction(this, TEXT("IA_Fire"),       EInputActionValueType::Boolean);
+	ReloadAction     = MakeAction(this, TEXT("IA_Reload"),     EInputActionValueType::Boolean);
+	ScoreboardAction = MakeAction(this, TEXT("IA_Scoreboard"), EInputActionValueType::Boolean);
+	PauseAction      = MakeAction(this, TEXT("IA_Pause"),      EInputActionValueType::Boolean);
 
 	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Default"));
 
@@ -57,4 +64,58 @@ void ASeraphPlayerController::EnsureInputCreated()
 	MappingContext->MapKey(CrouchAction, EKeys::LeftControl);
 	MappingContext->MapKey(CrouchAction, EKeys::C);
 	MappingContext->MapKey(FireAction, EKeys::LeftMouseButton);
+	MappingContext->MapKey(ReloadAction, EKeys::R);
+	MappingContext->MapKey(ScoreboardAction, EKeys::Tab);
+	// Esc stops Play-In-Editor before the game sees it, so P works too.
+	MappingContext->MapKey(PauseAction, EKeys::Escape);
+	MappingContext->MapKey(PauseAction, EKeys::P);
+}
+
+void ASeraphPlayerController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+
+	EnsureInputCreated();
+
+	// The mapping context belongs to the local player, so it survives dying and respawning.
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+	{
+		Subsystem->AddMappingContext(MappingContext, 0);
+	}
+
+	if (UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(InputComponent))
+	{
+		Input->BindAction(ScoreboardAction, ETriggerEvent::Started, this, &ASeraphPlayerController::ShowScoreboard);
+		Input->BindAction(ScoreboardAction, ETriggerEvent::Completed, this, &ASeraphPlayerController::HideScoreboard);
+		Input->BindAction(PauseAction, ETriggerEvent::Started, this, &ASeraphPlayerController::TogglePauseMenu);
+	}
+}
+
+void ASeraphPlayerController::ClientHitConfirmed_Implementation(bool bHeadshot, bool bKill)
+{
+	OnHitConfirmed.Broadcast(bHeadshot, bKill);
+}
+
+void ASeraphPlayerController::ShowScoreboard()
+{
+	if (ASeraphHUD* SeraphHUD = GetHUD<ASeraphHUD>())
+	{
+		SeraphHUD->SetScoreboardHeld(true);
+	}
+}
+
+void ASeraphPlayerController::HideScoreboard()
+{
+	if (ASeraphHUD* SeraphHUD = GetHUD<ASeraphHUD>())
+	{
+		SeraphHUD->SetScoreboardHeld(false);
+	}
+}
+
+void ASeraphPlayerController::TogglePauseMenu()
+{
+	if (ASeraphHUD* SeraphHUD = GetHUD<ASeraphHUD>())
+	{
+		SeraphHUD->TogglePauseMenu();
+	}
 }
